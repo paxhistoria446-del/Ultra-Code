@@ -3,9 +3,8 @@ package com.ultracode.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -13,70 +12,51 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,14 +65,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ultracode.app.agents.CodingAgent
 import com.ultracode.app.ui.screens.AgentPanel
 import com.ultracode.app.ui.screens.DesktopPanel
 import com.ultracode.app.ui.screens.LogsPanel
@@ -118,6 +93,7 @@ enum class Panel(val title: String, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent { UltraCodeTheme { UltraCodeApp() } }
     }
@@ -130,25 +106,25 @@ fun UltraCodeApp() {
     val desktopVm: DesktopViewModel = viewModel()
     val logsVm: LogsViewModel = viewModel()
 
-    var panel by remember { mutableStateOf(Panel.Home) }
+    var panel by rememberSaveable { mutableStateOf(Panel.Home) }
     val home by homeVm.state.collectAsState()
 
     Box(Modifier.fillMaxSize().background(Ink)) {
         AnimatedBackground(enabled = home.animationsEnabled)
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                NavigationBar(
-                    containerColor = Surface1.copy(alpha = 0.94f),
-                    modifier = Modifier.border(1.dp, Color.White.copy(0.06f))
-                ) {
+                NavigationBar(containerColor = Surface1.copy(alpha = 0.96f)) {
                     Panel.entries.forEach { item ->
                         NavigationBarItem(
                             selected = panel == item,
                             onClick = { panel = item },
                             icon = { Icon(item.icon, contentDescription = item.title) },
-                            label = { Text(item.title) }
+                            label = { Text(item.title) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color.White,
+                                indicatorColor = UltraPurple.copy(alpha = 0.55f)
+                            )
                         )
                     }
                 }
@@ -158,17 +134,19 @@ fun UltraCodeApp() {
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(WindowInsets.statusBars.asPaddingValues())
+                    .statusBarsPadding()
                     .padding(horizontal = 16.dp)
             ) {
                 TopHeader(panel.title, home.ubuntuInstalled, home.runtimeAvailable)
                 AnimatedContent(
                     targetState = panel,
                     transitionSpec = {
-                        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
-                            (slideOutHorizontally { -it / 3 } + fadeOut()) using SizeTransform(clip = false)
+                        val forward = targetState.ordinal > initialState.ordinal
+                        (slideInHorizontally(tween(320)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(320))) togetherWith
+                            (slideOutHorizontally(tween(260)) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(200)))
                     },
-                    label = "panel-switch"
+                    label = "panel-switch",
+                    modifier = Modifier.fillMaxSize()
                 ) { target ->
                     when (target) {
                         Panel.Home -> HomePanel(
@@ -182,10 +160,7 @@ fun UltraCodeApp() {
                             onOpen = { agent -> desktopVm.open(agent.id); panel = Panel.Chat }
                         )
                         Panel.Chat -> DesktopPanel(viewModel = desktopVm)
-                        Panel.Settings -> SettingsPanel(
-                            viewModel = homeVm,
-                            onLogs = { panel = Panel.Logs }
-                        )
+                        Panel.Settings -> SettingsPanel(viewModel = homeVm, onLogs = { panel = Panel.Logs })
                         Panel.Logs -> LogsPanel(viewModel = logsVm)
                     }
                 }
@@ -197,20 +172,38 @@ fun UltraCodeApp() {
 @Composable
 fun AnimatedBackground(enabled: Boolean) {
     val t = rememberInfiniteTransition(label = "bg")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (enabled) 9000 else 1), RepeatMode.Reverse), label = "p")
+    val anim by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Reverse),
+        label = "p"
+    )
+    val p = if (enabled) anim else 0.5f
     Canvas(Modifier.fillMaxSize()) {
         drawCircle(
-            Brush.radialGradient(listOf(UltraPurple.copy(0.34f), Color.Transparent)),
+            Brush.radialGradient(
+                listOf(UltraPurple.copy(0.34f), Color.Transparent),
+                center = Offset(size.width * (0.18f + p * 0.14f), size.height * 0.16f),
+                radius = size.minDimension * 0.72f
+            ),
             radius = size.minDimension * 0.72f,
             center = Offset(size.width * (0.18f + p * 0.14f), size.height * 0.16f)
         )
         drawCircle(
-            Brush.radialGradient(listOf(UltraMint.copy(0.22f), Color.Transparent)),
+            Brush.radialGradient(
+                listOf(UltraMint.copy(0.20f), Color.Transparent),
+                center = Offset(size.width * (0.92f - p * 0.12f), size.height * 0.70f),
+                radius = size.minDimension * 0.60f
+            ),
             radius = size.minDimension * 0.60f,
             center = Offset(size.width * (0.92f - p * 0.12f), size.height * 0.70f)
         )
         drawCircle(
-            Brush.radialGradient(listOf(UltraBlue.copy(0.16f), Color.Transparent)),
+            Brush.radialGradient(
+                listOf(UltraBlue.copy(0.15f), Color.Transparent),
+                center = Offset(size.width * 0.48f, size.height * (0.96f - p * 0.12f)),
+                radius = size.minDimension * 0.50f
+            ),
             radius = size.minDimension * 0.50f,
             center = Offset(size.width * 0.48f, size.height * (0.96f - p * 0.12f))
         )
@@ -231,53 +224,60 @@ fun TopHeader(title: String, ubuntuInstalled: Boolean, runtimeAvailable: Boolean
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Ubuntu ${if (ubuntuInstalled) "installed" else "not installed"} • Runtime ${if (runtimeAvailable) "ready" else "missing"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Ubuntu: ${if (ubuntuInstalled) "quraşdırılıb" else "yoxdur"} • Runtime: ${if (runtimeAvailable) "hazır" else "yoxdur"}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }
 
 @Composable
-fun HomePanel(
-    onInstall: () -> Unit,
-    onAgents: () -> Unit,
-    onTerminal: () -> Unit,
-    onLogs: () -> Unit
-) {
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxSize().padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
-    ) {
+fun HomePanel(onInstall: () -> Unit, onAgents: () -> Unit, onTerminal: () -> Unit, onLogs: () -> Unit) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
         item {
             GlassCard {
                 Text("Ultra Code", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
                 Text(
-                    "Phone-da Ubuntu proot, terminal, AI coding agents və desktop kimi açılan toxunmatik iş mühiti.",
+                    "Telefonda Ubuntu proot, terminal, AI coding agentlər və desktop kimi açılan toxunmatik iş mühiti.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onInstall) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text("Ubuntu") }
-                    FilledTonalButton(onClick = onTerminal) { Icon(Icons.Rounded.Terminal, null); Spacer(Modifier.width(8.dp)); Text("Terminal") }
+                    Button(onClick = onInstall) {
+                        Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text("Ubuntu")
+                    }
+                    FilledTonalButton(onClick = onTerminal) {
+                        Icon(Icons.Rounded.Terminal, null); Spacer(Modifier.width(8.dp)); Text("Terminal")
+                    }
                 }
             }
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuickTile("AI Agents", "OpenCode, Kilo, Gemini", Icons.Rounded.AutoAwesome, Modifier.weight(1f), onAgents)
-                QuickTile("Errors Log", "xətanı kopyala", Icons.Rounded.BugReport, Modifier.weight(1f), onLogs)
+                QuickTile("Errors Log", "Xətanı kopyala", Icons.Rounded.BugReport, Modifier.weight(1f), onLogs)
             }
         }
         item {
             GlassCard {
                 Text("Real işləyən Linux", fontWeight = FontWeight.Bold)
-                Text("Ubuntu Base ARM64 rəsmi arxivdən yüklənir, SHA-256 yoxlanır, sonra proot ilə app daxilində işə salınır. Root tələb olunmur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Ubuntu Base 24.04 ARM64 rəsmi serverdən yüklənir, SHA-256 yoxlanır və proot ilə app daxilində işə salınır. Root tələb olunmur.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         item {
             GlassCard {
                 Text("Desktop App hissi", fontWeight = FontWeight.Bold)
-                Text("Agent açanda Chat ekranında animasiyalı pəncərə, terminal paneli, stop düyməsi və OpenCode üçün WebView desktop pəncərəsi görünür.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Agent açanda Chat ekranında animasiyalı pəncərə, terminal, toxunmatik qısayollar və OpenCode üçün daxili web desktop görünür.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -289,9 +289,9 @@ fun QuickTile(title: String, subtitle: String, icon: ImageVector, modifier: Modi
         modifier = modifier.height(128.dp),
         colors = CardDefaults.cardColors(containerColor = Surface1.copy(0.78f)),
         shape = RoundedCornerShape(28.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.08f))
+        border = BorderStroke(1.dp, Color.White.copy(0.08f))
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Icon(icon, null, tint = UltraMint)
             Column {
                 Text(title, fontWeight = FontWeight.Bold)
@@ -302,11 +302,13 @@ fun QuickTile(title: String, subtitle: String, icon: ImageVector, modifier: Modi
 }
 
 @Composable
-fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column.() -> Unit) {
+fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Surface1.copy(alpha = 0.78f)),
         shape = RoundedCornerShape(30.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.08f))
-    ) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
+        border = BorderStroke(1.dp, Color.White.copy(0.08f))
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
 }

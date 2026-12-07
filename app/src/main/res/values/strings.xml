@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Ultra Code</string>
+    <string name="channel_linux">Linux sessions</string>
+    <string name="session_running">Ubuntu session is running</string>
+</resources>

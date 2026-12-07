@@ -1,0 +1,2 @@
+# tools/fetch-proot.sh fills this directory with the ARM64 proot runtime.
+# The binaries are not committed; CI downloads them before every build.

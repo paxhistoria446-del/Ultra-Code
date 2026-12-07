@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      release:
-        description: "Publish the APK to Releases"
-        type: boolean
-        default: true
 
 permissions:
   contents: write
@@ -16,7 +11,13 @@ permissions:
 
 concurrency:
   group: build-apk
-  cancel-in-progress: false
+  cancel-in-progress: true
+
+env:
+  ULTRA_KS_PASS: ultracode
+  ULTRA_KS_ALIAS: ultracode
+  ULTRA_KS_KEY_PASS: ultracode
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build:
@@ -37,28 +38,35 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install archive tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq binutils xz-utils zstd
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "=== STEP: install archive tools ===" | tee -a ci.log
+          sudo apt-get update -qq 2>&1 | tail -5 | tee -a ci.log
+          sudo apt-get install -y -qq binutils xz-utils zstd 2>&1 | tail -5 | tee -a ci.log
 
       - name: Fetch the ARM64 proot runtime
+        shell: bash
         run: |
+          set -o pipefail
+          echo "=== STEP: fetch proot runtime ===" | tee -a ci.log
           chmod +x tools/fetch-proot.sh
-          ./tools/fetch-proot.sh
+          bash -x tools/fetch-proot.sh 2>&1 | tee -a ci.log
 
       - name: Create the signing keystore
-        env:
-          ULTRA_KS_PASS: ultracode
-          ULTRA_KS_ALIAS: ultracode
-          ULTRA_KS_KEY_PASS: ultracode
+        shell: bash
         run: |
+          set -o pipefail
+          echo "=== STEP: keystore ===" | tee -a ci.log
           mkdir -p keystore
-          keytool -genkeypair -v \
+          keytool -genkeypair \
             -keystore keystore/ultracode.jks \
             -storetype JKS \
             -storepass "$ULTRA_KS_PASS" \
             -keypass "$ULTRA_KS_KEY_PASS" \
             -alias "$ULTRA_KS_ALIAS" \
             -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Ultra Code, OU=Ultra Code, O=Ultra Code, L=Baku, S=Baku, C=AZ"
+            -dname "CN=Ultra Code, OU=Ultra Code, O=Ultra Code, L=Baku, S=Baku, C=AZ" 2>&1 | tee -a ci.log
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -66,18 +74,19 @@ jobs:
           gradle-version: "8.9"
 
       - name: Generate the Gradle wrapper
-        run: gradle wrapper --gradle-version 8.9 --distribution-type bin
-
-      - name: Assemble the release APK
-        id: assemble
         shell: bash
-        env:
-          ULTRA_KS_PASS: ultracode
-          ULTRA_KS_ALIAS: ultracode
-          ULTRA_KS_KEY_PASS: ultracode
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace clean assembleRelease 2>&1 | tee build.log
+          echo "=== STEP: gradle wrapper ===" | tee -a ci.log
+          gradle wrapper --gradle-version 8.9 --distribution-type bin --no-daemon 2>&1 | tee -a ci.log
+          chmod +x gradlew
+
+      - name: Assemble the release APK
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "=== STEP: assembleRelease ===" | tee -a ci.log
+          ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | tee -a ci.log
 
       - name: Report the failure as an issue
         if: failure()
@@ -85,29 +94,29 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            let log = 'build.log was not produced.';
-            try { log = fs.readFileSync('build.log', 'utf8'); } catch (e) {}
-            const lines = log.split('\n');
-            const tail = lines.slice(-400).join('\n').slice(-55000);
+            let log = 'ci.log was not produced (failure happened before the first logged step).';
+            try { log = fs.readFileSync('ci.log', 'utf8'); } catch (e) {}
+            const errorLines = log.split('\n').filter(l => /^e: |error:|ERROR|FAILURE|What went wrong|Exception/.test(l)).slice(0, 80).join('\n');
+            const tail = log.split('\n').slice(-300).join('\n').slice(-45000);
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
               title: `Build failed: run #${context.runNumber}`,
-              labels: [],
               body: [
                 `Workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
                 `Commit: ${context.sha}`,
                 '',
-                'Last 400 lines of the Gradle output:',
+                '### Error lines',
+                '```text', errorLines || '(none matched)', '```',
                 '',
-                '```text',
-                tail,
-                '```'
+                '### Last 300 lines',
+                '```text', tail, '```'
               ].join('\n')
             });
 
-      - name: Name the artifact
+      - name: Name the APK
         id: apk
+        shell: bash
         run: |
           SRC=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
           DEST="UltraCode-v1.0.${{ github.run_number }}.apk"
@@ -128,29 +137,23 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Ultra Code v1.0.${{ github.run_number }}
           files: ${{ steps.apk.outputs.path }}
-          generate_release_notes: false
           body: |
             ## Ultra Code v1.0.${{ github.run_number }}
 
-            Kotlin + Jetpack Compose. Ubuntu 24.04 LTS runs inside the app through proot,
-            and AI coding agents install into that Ubuntu and open as desktop-style windows.
+            Kotlin + Jetpack Compose. Ubuntu 24.04 LTS runs inside the app through proot;
+            AI coding agents install into Ubuntu and open as desktop-style windows in Chat.
 
             **APK:** `${{ steps.apk.outputs.path }}` (${{ steps.apk.outputs.size }})
 
             ### Requirements
-            - Android 8.0 (API 26) or newer
-            - An ARM64 (`arm64-v8a`) device
-            - About 2 GB of free storage for Ubuntu plus the agents
-            - An internet connection for the first-run Ubuntu download (~29 MB)
+            - Android 8.0+ on an ARM64 (arm64-v8a) device
+            - About 2 GB free storage
+            - Internet for the first Ubuntu download (~29 MB)
 
             ### Install
-            1. Download the APK below.
-            2. Allow installation from unknown sources for your browser or file manager.
-            3. Open the APK and install it.
-            4. Go to **Settings -> Install Ubuntu** and wait for the download to finish.
-            5. Go to **AI Agents**, install OpenCode or Kilo Code, then open it from **Chat**.
-
-            This build is signed with a generated CI key, so it is not upgradable over a
-            differently signed copy. Uninstall any older Ultra Code first.
+            1. Download the APK below and install it (allow unknown sources).
+            2. Settings -> Ubuntu yüklə, wait until it says "Ubuntu is ready".
+            3. AI Agents -> install OpenCode or Kilo Code.
+            4. Chat -> open the agent's desktop window.
 
             Built from commit ${{ github.sha }}.
